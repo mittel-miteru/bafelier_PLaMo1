@@ -1,0 +1,102 @@
+[
+ {
+  "text": "QUEST COMPLETE",
+  "xy": [
+   300,
+   40
+  ],
+  "font": "arialbd.ttf",
+  "size": 44,
+  "color": [
+   255,
+   220,
+   90
+  ],
+  "stroke": 3,
+  "stroke_fill": [
+   60,
+   30,
+   0
+  ]
+ },
+ {
+  "text": "You found the ancient key.",
+  "xy": [
+   60,
+   160
+  ],
+  "font": "arial.ttf",
+  "size": 26,
+  "color": [
+   255,
+   255,
+   255
+  ],
+  "stroke": 2,
+  "stroke_fill": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "text": "Return to the village elder to claim your reward.",
+  "xy": [
+   60,
+   205
+  ],
+  "font": "arial.ttf",
+  "size": 22,
+  "color": [
+   255,
+   255,
+   255
+  ],
+  "stroke": 2,
+  "stroke_fill": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "text": "Press E to continue",
+  "xy": [
+   60,
+   330
+  ],
+  "font": "comicbd.ttf",
+  "size": 24,
+  "color": [
+   200,
+   255,
+   200
+  ],
+  "stroke": 2,
+  "stroke_fill": [
+   0,
+   40,
+   0
+  ]
+ },
+ {
+  "text": "HP 120 / 150",
+  "xy": [
+   620,
+   460
+  ],
+  "font": "consolab.ttf",
+  "size": 22,
+  "color": [
+   255,
+   120,
+   120
+  ],
+  "stroke": 2,
+  "stroke_fill": [
+   40,
+   0,
+   0
+  ]
+ }
+]

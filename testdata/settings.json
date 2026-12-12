@@ -1,0 +1,170 @@
+[
+ {
+  "text": "Settings",
+  "xy": [
+   20,
+   10
+  ],
+  "font": "segoeuib.ttf",
+  "size": 22,
+  "color": [
+   255,
+   255,
+   255
+  ]
+ },
+ {
+  "text": "Display",
+  "xy": [
+   40,
+   80
+  ],
+  "font": "segoeuib.ttf",
+  "size": 20,
+  "color": [
+   30,
+   30,
+   30
+  ]
+ },
+ {
+  "text": "Adjust brightness and color for your built-in display.",
+  "xy": [
+   40,
+   120
+  ],
+  "font": "segoeui.ttf",
+  "size": 16,
+  "color": [
+   90,
+   90,
+   90
+  ]
+ },
+ {
+  "text": "Night light",
+  "xy": [
+   40,
+   170
+  ],
+  "font": "segoeui.ttf",
+  "size": 17,
+  "color": [
+   30,
+   30,
+   30
+  ]
+ },
+ {
+  "text": "Use warmer colors to help block blue light.",
+  "xy": [
+   40,
+   196
+  ],
+  "font": "segoeui.ttf",
+  "size": 14,
+  "color": [
+   110,
+   110,
+   110
+  ]
+ },
+ {
+  "text": "Scale",
+  "xy": [
+   40,
+   250
+  ],
+  "font": "segoeui.ttf",
+  "size": 17,
+  "color": [
+   30,
+   30,
+   30
+  ]
+ },
+ {
+  "text": "Change the size of text, apps, and other items.",
+  "xy": [
+   40,
+   276
+  ],
+  "font": "segoeui.ttf",
+  "size": 14,
+  "color": [
+   110,
+   110,
+   110
+  ]
+ },
+ {
+  "text": "Apply changes",
+  "xy": [
+   62,
+   339
+  ],
+  "font": "segoeuib.ttf",
+  "size": 16,
+  "color": [
+   255,
+   255,
+   255
+  ]
+ },
+ {
+  "text": "Cancel",
+  "xy": [
+   252,
+   339
+  ],
+  "font": "segoeui.ttf",
+  "size": 16,
+  "color": [
+   30,
+   30,
+   30
+  ]
+ },
+ {
+  "text": "Some settings are managed by your organization.",
+  "xy": [
+   40,
+   420
+  ],
+  "font": "times.ttf",
+  "size": 18,
+  "color": [
+   60,
+   60,
+   60
+  ]
+ },
+ {
+  "text": "If you have questions, contact your system administrator",
+  "xy": [
+   40,
+   446
+  ],
+  "font": "times.ttf",
+  "size": 18,
+  "color": [
+   60,
+   60,
+   60
+  ]
+ },
+ {
+  "text": "before changing these options.",
+  "xy": [
+   40,
+   472
+  ],
+  "font": "times.ttf",
+  "size": 18,
+  "color": [
+   60,
+   60,
+   60
+  ]
+ }
+]
