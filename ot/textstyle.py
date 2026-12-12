@@ -316,27 +316,59 @@ def measure(img: np.ndarray, mask: np.ndarray, boxes: list[tuple[int, int, int, 
     # 影: 文字（縁込み）をずらした所が、背景より暗いか
     # 比べる相手は、文字から同じくらい離れた周りの画素（影の無い側）。背景の推定は使わない
     best = (0.0, 0, 0)
-    lim = min(12, max(2, int(round(lh * 0.18))))      # 影のずれは 12px まで探す（大きな文字でも探す数を抑える）
+    # 大きな文字（画面で拡大して見ている時など）は粗い刻みで探してから
+    # 一番良い所のまわりを 1px 刻みで探し直す（探す数を抑えつつ、拡大率で探せる範囲が変わらないように）
+    lim = max(2, int(round(lh * 0.08)))              # 影のずれは字の高さの 8% まで（それ以上は後ろの絵の模様を拾う）
+    step = max(1, -(-lim // 12))
     bu = body.astype(np.uint8)
     lum = _lum(f)
     ring = outside & sel & (cv2.distanceTransform((~body).astype(np.uint8), cv2.DIST_L2, 3) <= lim + 2)
-    for dy in range(-lim, lim + 1):
-        for dx in range(-lim, lim + 1):
-            if dx * dx + dy * dy < 4:
-                continue
-            shm = np.roll(np.roll(bu, dy, 0), dx, 1).astype(bool)
-            sh, rest = shm & ring, ring & ~shm
-            if sh.sum() < max(20, body.sum() * 0.05) or rest.sum() < 20:
-                continue
-            s = float(np.median(lum[rest]) - np.median(lum[sh]))
-            if s > best[0]:
-                best = (s, dx, dy)
+    min_sh = max(20, body.sum() * 0.05)
+    min_d2 = max(4, (lh * 0.03) ** 2)                 # 字の縁のにじみと見分ける最小のずれ
+
+    def _try(dx, dy):
+        nonlocal best
+        if dx * dx + dy * dy < min_d2:
+            return
+        shm = np.roll(np.roll(bu, dy, 0), dx, 1).astype(bool)
+        sh, rest = shm & ring, ring & ~shm
+        if sh.sum() < min_sh or rest.sum() < 20:
+            return
+        s = float(np.median(lum[rest]) - np.median(lum[sh]))
+        if s > best[0]:
+            best = (s, dx, dy)
+
+    for dy in range(-lim, lim + 1, step):
+        for dx in range(-lim, lim + 1, step):
+            _try(dx, dy)
+    if step > 1 and best[0] > 0:
+        _, bx, by = best
+        for dy in range(by - step + 1, by + step):
+            for dx in range(bx - step + 1, bx + step):
+                if (dx, dy) != (bx, by) and abs(dx) <= lim and abs(dy) <= lim:
+                    _try(dx, dy)
     s, dx, dy = best
     if s > 35:
         # 反対側にずらした所も同じくらい暗いなら、影ではなく文字のまわり全体が暗いだけ
         opp = np.roll(np.roll(bu, -dy, 0), -dx, 1).astype(bool) & ring
         sh = np.roll(np.roll(bu, dy, 0), dx, 1).astype(bool) & ring
-        if opp.sum() < 20 or float(np.median(lum[opp]) - np.median(lum[sh])) > s * 0.5:
+        # 影ならその先（2 倍ずらした所）は背景に戻って明るい。その先も同じくらい暗ければ、後ろの絵の暗い所
+        # （ポスターの地の色の境目など）をたまたま拾っただけ
+        beyond = np.roll(np.roll(bu, 2 * dy, 0), 2 * dx, 1).astype(bool) & ring & ~sh
+        back = beyond.sum() < 20 or float(np.median(lum[beyond]) - np.median(lum[sh])) > s * 0.5
+        # 何行かある文は、どの行にも同じずれの影が付いているときだけ（1 行の下にだけ暗い所があるのは後ろの絵）
+        each = True
+        if len(boxes) > 1:
+            for bx in boxes:
+                part = np.zeros_like(bu)
+                part[max(0, bx[1] - ry0):max(0, bx[3] - ry0), max(0, bx[0] - rx0):max(0, bx[2] - rx0)] = 1
+                pb = bu & part
+                psh = np.roll(np.roll(pb, dy, 0), dx, 1).astype(bool) & ring
+                prest = ring & ~np.roll(np.roll(bu, dy, 0), dx, 1).astype(bool) & cv2.dilate(part, np.ones((2 * lim + 5,) * 2, np.uint8)).astype(bool)
+                if psh.sum() < 20 or prest.sum() < 20 or float(np.median(lum[prest]) - np.median(lum[psh])) < 35:
+                    each = False
+                    break
+        if each and back and (opp.sum() < 20 or float(np.median(lum[opp]) - np.median(lum[sh])) > s * 0.5):
             sh = np.roll(np.roll(bu, dy, 0), dx, 1).astype(bool) & outside & sel
             st.shadow = np.median(f[sh], axis=0)
             st.shadow_dx, st.shadow_dy = float(dx), float(dy)
@@ -345,12 +377,25 @@ def measure(img: np.ndarray, mask: np.ndarray, boxes: list[tuple[int, int, int, 
 
     # 光り: 縁（あれば）のすぐ外が背景より明るく（または暗く）、離れるにつれて薄れる。全周で同じ向き
     d_ring = cv2.distanceTransform((~body).astype(np.uint8), cv2.DIST_L2, 3)
-    prof = []
-    for d in range(1, reach + 1):
-        b = sel & (d_ring > d - 1) & (d_ring <= d) & ~body
-        if st.shadow is not None:
-            b &= ~np.roll(np.roll(bu, int(st.shadow_dy), 0), int(st.shadow_dx), 1).astype(bool)
-        prof.append(float(np.median(-lum_d[b])) if b.sum() >= 8 else 0.0)
+    # 文字の上側と下側に分けて見る。光り・にじみは全周に同じように付くが、後ろの絵の境目（ポスターの地の色の
+    # 違いなど）は片側にしか無い。両側で同じように見えたものだけを光り・にじみとする
+    ys_m = np.nonzero(body)[0]
+    mid = (ys_m.min() + ys_m.max()) / 2 if len(ys_m) else body.shape[0] / 2
+    upper = np.arange(body.shape[0])[:, None] < mid
+    sides = [np.broadcast_to(upper, body.shape), np.broadcast_to(~upper, body.shape)]
+    shm_ = None if st.shadow is None else np.roll(np.roll(bu, int(st.shadow_dy), 0), int(st.shadow_dx), 1).astype(bool)
+
+    def _prof(side):
+        out = []
+        for d in range(1, reach + 1):
+            b = sel & (d_ring > d - 1) & (d_ring <= d) & ~body & side
+            if shm_ is not None:
+                b &= ~shm_
+            out.append(float(np.median(-lum_d[b])) if b.sum() >= 8 else 0.0)
+        return out
+
+    profs = [_prof(sd) for sd in sides]
+    prof = [min(a, b) for a, b in zip(*profs)]
     # 明るい光りだけを扱う（暗いにじみは背景の推定の誤差と見分けにくい）
     if len(prof) >= 3 and prof[0] > 30 and prof[1] > 18:
         r = next((i for i, v in enumerate(prof) if v < prof[0] * 0.2), len(prof))
@@ -367,18 +412,28 @@ def measure(img: np.ndarray, mask: np.ndarray, boxes: list[tuple[int, int, int, 
 
     # にじみ・光りの幅: 文字から離れていき、明るさが遠くの背景と同じくらいに落ち着くまでの距離。
     # 消す範囲をここまで広げないと、残ったにじみが文字の形をなぞっていて、補完がそれを文字として描き戻す
-    far = sel & ~m & (dout > reach * 0.6) & (dout <= reach)
-    if far.sum() >= 20:
-        far_l = float(np.median(lum[far]))
+    halos = []
+    for side in sides:
+        # 文字から離れていく帯ごとの明るさ。にじみ・光りは離れるにつれて変わり、消えると平らになる。
+        # 平らになった所までをにじみとする（遠くの背景と比べると、絵の別の所やビューアーの枠まで拾ってしまう）
+        L = []
         for d in range(1, reach + 1):
-            b = sel & ~m & (dout > d - 1) & (dout <= d)
-            if b.sum() >= 8 and abs(float(np.median(lum[b])) - far_l) < 10:
-                st.halo = float(d)
+            b_ = sel & ~m & (dout > d - 1) & (dout <= d) & side
+            L.append(float(np.median(lum[b_])) if b_.sum() >= 8 else None)
+        L = [v for v in L]
+        for d in range(len(L) - 3):
+            win = L[d:d + 4]
+            if None in win:
+                continue
+            if max(win) - min(win) < 8:
+                halos.append(float(d + 1))
                 break
         else:
-            st.halo = float(reach)
-        # 広げすぎると、文字の後ろの物（戦車の砲身・顔など）まで消して描き直すことになる。字の高さの 25% まで
-        st.halo = min(st.halo, max(4.0, height * 0.25))
+            halos.append(max(2.0, height * 0.02))
+    if halos:
+        st.halo = min(halos)                  # にじみなら両側に同じように付く。片側だけ広いのは後ろの絵
+        # 広げすぎると、文字の後ろの物（戦車の砲身・顔・ポスターの地の模様など）まで消して描き直すことになる。字の高さの 12% まで
+        st.halo = min(st.halo, max(4.0, height * 0.12))
 
     # 斜体: 1 行目の文字の塊だけで測る（塊の大部分が 1 行目の高さに入っているもの。上下の行の端が混ざると外れる）
     b0 = boxes[0]
@@ -411,11 +466,13 @@ def erase_mask(mask_crop_full: np.ndarray, st: Style, shape) -> np.ndarray:
     H, W = shape[:2]
     x0, y0, x1, y1 = st.box
     out = np.zeros((H, W), np.uint8)
+    # 測りきれなかった縁・影の分のゆとり: 字の高さの 3%（固定の px だと、拡大して見ると影が残り、補完が字を描き戻す）
+    spare = max(3.0, st.height * 0.03)
     pad = int(st.outline_w + max(st.glow_r * 1.5, st.halo) + abs(st.shadow_dx) + abs(st.shadow_dy)
-              + st.shadow_blur * 2 + 6)
+              + st.shadow_blur * 2 + spare + 3)
     rx0, ry0, rx1, ry1 = max(0, x0 - pad), max(0, y0 - pad), min(W, x1 + pad), min(H, y1 + pad)
     m = mask_crop_full[ry0:ry1, rx0:rx1].astype(np.uint8)
-    grow = int(round(max(st.outline_w + st.glow_r * 1.5, st.halo))) + 3
+    grow = int(round(max(st.outline_w + st.glow_r * 1.5, st.halo) + spare))
     e = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1,) * 2))
     if st.shadow is not None:
         e |= np.roll(np.roll(e, int(st.shadow_dy), 0), int(st.shadow_dx), 1)

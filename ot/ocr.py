@@ -32,6 +32,7 @@ class Line:
     words: list[Word] = field(default_factory=list)
     angle: float = 0.0          # 傾いた行を傾きを戻して読んだとき、その傾き（度）。水平な行は 0
     rot: tuple | None = None    # 傾いた行の四角 ((中心 x, y), (長さ, 高さ), 傾き)。ppocr の検出と同じ形
+    tilt: float = 0.0           # 検出した文字の塊の傾き（度）。短い語・少しの傾きでも記録する（段落にまとめるかの判断に使う）
 
     @property
     def box(self) -> tuple[int, int, int, int]:

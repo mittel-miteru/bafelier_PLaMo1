@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+from dataclasses import replace
 
 import cv2
 import numpy as np
@@ -43,6 +44,7 @@ class PPOCR:
         self.lines: dict[bytes, tuple] = {}                  # 画素の鍵 → (作った行, インクの左上 x, y)
         self.last_new = 0
         self.rot: dict = {}                                  # 傾いた行の枠 → (中心, (幅, 高さ), 傾き)
+        self.tilt: dict = {}                                 # 傾いた塊の枠 → 傾き（短い語も含む）
 
     def _open(self, gpu: int | None):
         so = ort.SessionOptions()
@@ -82,6 +84,7 @@ class PPOCR:
         n, lab, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=4)
         boxes = []
         self.rot = {}
+        self.tilt = {}
         sx, sy = w / iw, h / ih
         for i in range(1, n):
             x0, y0, bw, bh, area = stats[i]
@@ -92,13 +95,15 @@ class PPOCR:
                 continue
             # 傾いた行（ポスターの斜めの文字・縦に置いた英字）: 塊を囲む一番小さい傾いた四角が、はっきり傾いていて
             # 細長ければ、傾きに合わせて切り出して読む（_read_rotated）。水平な四角で切ると、読めない
-            rot = None
+            rot, tilt = None, 0.0
             if area >= 30:
                 pts = np.column_stack(np.nonzero(lab[y0:y0 + bh, x0:x0 + bw] == i)[::-1]).astype(np.float32)
                 (cx, cy), (rw, rh), a = cv2.minAreaRect(pts)
                 if rw < rh:
                     rw, rh, a = rh, rw, a - 90
                 a = (a + 90) % 180 - 90                      # 長い辺の傾き（-90〜90 度）
+                if rw >= 1.2 * rh:
+                    tilt = float(a)                          # 短い語（WHAT など）も、塊の傾きは記録する（少しの傾きも）
                 if rw >= 2.2 * rh and ROT_MIN <= abs(a):
                     dd = area * 1.4 / (2 * (rw + rh))
                     rot = ((float((x0 + cx) * sx), float((y0 + cy) * sy)),
@@ -110,6 +115,8 @@ class PPOCR:
             boxes.append(box)
             if rot is not None:
                 self.rot[box] = rot
+            if tilt:
+                self.tilt[box] = tilt
         return boxes
 
     def recognize_boxes(self, bgr: np.ndarray, boxes, batch: int | None = None) -> list[tuple[str, float, list]]:
@@ -198,13 +205,18 @@ class PPOCR:
         for box, (k, (ox, oy)) in zip(boxes, keys):
             text, score, chars = self.cache[k]
             if box in self.rot:
-                # 傾いた行: 傾きを戻して読んだ方が自信があれば、そちらを使う（行は 1 語の枠＝傾いた四角を囲む水平な枠）
+                # 傾いた行（行は 1 語の枠＝傾いた四角を囲む水平な枠）。傾いているかどうかは形（検出した塊の傾き）で決める。
+                # どちらの読みの自信が高いかで決めると、少しだけ傾いた文字は両方ほぼ同じ自信になり、拡大率で結果が変わる。
+                # 読みは、傾きを戻して読んだものと水平に読んだもので、自信のある方を使う
                 (rt, rs, rc), used = read_rotated(self, bgr, self.rot[box])
-                if rt.strip() and rs > score and rs >= min_score:
+                if rt.strip() and rs >= min_score:
+                    if text.strip() and score > rs:
+                        rt, rs = text, score
+                        rc = chars
                     conf = min((c[1] for c in rc), default=rs)
                     x0, y0, x1, y1 = box
                     lines.append(Line(rt.strip(), [Word(rt.strip(), x0, y0, x1 - x0, y1 - y0, conf)],
-                                      angle=used[2], rot=used))
+                                      angle=used[2], rot=used, tilt=self.rot[box][2]))
                     continue
             if not text.strip() or score < min_score:
                 continue
@@ -215,6 +227,8 @@ class PPOCR:
                 ln = make_line(rgb, box, chars)
                 self.lines[k] = (ln, ox, oy)
             if ln is not None:
+                if box in self.tilt:
+                    ln = replace(ln, tilt=self.tilt[box])
                 lines.append(ln)
         lines.sort(key=lambda l: (l.box[1], l.box[0]))
         return lines

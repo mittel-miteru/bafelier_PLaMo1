@@ -200,7 +200,9 @@ class OneShot:
             if self.dump_dir:
                 from pathlib import Path
                 Path(self.dump_dir).mkdir(parents=True, exist_ok=True)
-                res.image.save(Path(self.dump_dir) / f"oneshot_{int(time.time())}.png")
+                stamp = int(time.time())
+                res.image.save(Path(self.dump_dir) / f"oneshot_{stamp}.png")
+                Image.fromarray(shot).save(Path(self.dump_dir) / f"oneshot_{stamp}_src.png")   # 撮った元の画面
 
             # 出している間、切れ端ごとに下の画面を見て、変わったものだけ消す
             while self._alive(rid) and state["pieces"]:

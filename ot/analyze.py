@@ -144,7 +144,8 @@ def analyze_line(img: np.ndarray, line: Line) -> LineInfo:
         d_bg = np.linalg.norm(centers - bg, axis=1)
         d_cc = float(np.linalg.norm(centers[0] - centers[1]))
         # 縁取りの色はマスクの外周（背景との境目）に多く、本体の色は外周にほとんど出ない
-        edge = dtv <= 1.5
+        # 外周の帯の幅は字の大きさに合わせる（固定の px だと、拡大して見ると縁取りの内側しか帯に入らない）
+        edge = dtv <= max(1.5, info.size * 0.05)
         edge_share = [edge[labels == k].mean() if (labels == k).any() else 1 for k in range(2)]
         fill_k = int(np.argmin(edge_share))
         out_k = 1 - fill_k
@@ -168,8 +169,9 @@ def analyze_line(img: np.ndarray, line: Line) -> LineInfo:
             info.color = np.median(pix[far], axis=0)
             if info.size >= 24:
                 # 大きな文字は影・光彩が付いていることが多く、「背景から遠い色」が影の色になることがある。
-                # 線の中心（縁から一番遠い所）の色を文字の色とする
-                inner_px = dtv >= max(1.5, float(dtv.max()) * 0.6)
+                # 線の中心（縁から一番遠い所）の色を文字の色とする。ただし背景からはっきり離れた色の画素だけ
+                # （細い字を拡大して見ていると、線の中心もにじみの中間色になる）
+                inner_px = (dtv >= max(1.5, float(dtv.max()) * 0.6)) & (dist[mask] >= np.percentile(dist[mask], 40))
                 if inner_px.sum() >= 10:
                     info.color = np.median(pix[inner_px], axis=0)
             core = mask
@@ -187,6 +189,7 @@ def analyze_line(img: np.ndarray, line: Line) -> LineInfo:
 
     info.centered, info.free_right, info.free_left = _container(img, info)
     return info
+
 
 
 BOLD_RATIO = 0.1
@@ -274,6 +277,11 @@ def group_blocks(infos: list[LineInfo]) -> list[Block]:
             # 強調することが多い。並んで積まれていれば、大きさ・色の違いを広めに許して 1 つの文にする
             poster = min(inf.size, last.size) >= 24 and inf.bg_std > 20 and last.bg_std > 20
             ratio = max(inf.size, last.size) / max(min(inf.size, last.size), 1)
+            if poster:
+                # 大きさの推定は、下に伸びる字（g・y など）があるかで変わる（CLASSIC と galage で 1.5 倍の差に出た）。
+                # 写真の上の大きな文字は、行の枠の高さでも比べて、近い方を使う
+                bh, lh2 = y1 - y0, ly1 - ly0
+                ratio = min(ratio, max(bh, lh2) / max(min(bh, lh2), 1))
             same_size = ratio < (1.45 if poster else 1.12)
             # 大きな文字は行間を詰めて組むことが多く、上の行の下端と下の行の上端が少し重なる
             # 傾けて置いた文字（ポスターのシールなど）は行の枠どうしが大きく重なるので、写真の上では 0.6 倍まで許す
@@ -290,9 +298,22 @@ def group_blocks(infos: list[LineInfo]) -> list[Block]:
                 # 書体や色が行ごとに違っても、描くときは行ごとにその行の見た目で描く（ot/picture.py）
                 tight = -0.4 * h <= y0 - ly1 < 0.25 * h
                 same_color = tight and ratio < 1.25
-            # 傾いた行は、水平な枠で囲むとほかの行と大きく重なる。まとめると別々の文が 1 つになるので、まとめない
-            tilted = bool(inf.line.angle or last.line.angle)
-            if same_size and close and overlap and same_color and (poster or not inf.centered) and not tilted:
+            # 傾いた行どうしは、水平な枠で囲むと大きく重なる。まとめると別々の文が 1 つになるので、まとめない。
+            # 水平な行と、少しだけ傾いた大きな行（ポスターの筆記体の見出しなど）は、ほかの条件がそろえばまとめる
+            t1, t2 = _tilt(inf), _tilt(last)
+            a1, a2 = abs(t1), abs(t2)
+            tilted = bool((a1 and a2) or max(a1, a2) >= 15 or (max(a1, a2) and not poster))
+            if not tilted and (a1 or a2):
+                # 片方だけ傾いていると検出された: もう片方の字の並びも同じ向きに傾いていれば（短い語は検出では
+                # 傾きを測れないことがある）、傾いたシールの中の 2 行なのでまとめない。測れなければまとめない
+                other, t = (last, t1) if a1 else (inf, t2)
+                ra = _raw_tilt(other)
+                tilted = ra * t > 0 and abs(ra) >= 5
+            # 2 つの行の間に別の行が挟まっていれば、続きの文ではない（ポスターの小さな帯の文字など）
+            between = any(o is not inf and o is not last and o.box[1] >= ly1 - 2 and o.box[3] <= y0 + 2
+                          and min(o.box[2], x1, lx1) > max(o.box[0], x0, lx0) for o in infos)
+            if (same_size and close and overlap and same_color and (poster or not inf.centered)
+                    and not tilted and not between):
                 b.lines.append(inf)
                 placed = True
                 break
@@ -301,6 +322,19 @@ def group_blocks(infos: list[LineInfo]) -> list[Block]:
     for b in blocks:
         b.align = _align(b)
     return blocks
+
+
+def _raw_tilt(i: LineInfo) -> float:
+    """検出した文字の塊の傾き（度、少しの傾きも）。上下逆さまに読んだ向き（±180）も同じ傾き"""
+    a = i.line.tilt or i.line.angle
+    return (a + 90) % 180 - 90 if a else 0.0
+
+
+def _tilt(i: LineInfo) -> float:
+    """まとめるかどうかを決めるための傾き（度）。はっきり傾いた（ROT_MIN 度以上）ものだけ、ほかは 0"""
+    from .ppocr import ROT_MIN
+    a = _raw_tilt(i)
+    return a if abs(a) >= ROT_MIN else 0.0
 
 
 def _align(b: Block) -> str:
