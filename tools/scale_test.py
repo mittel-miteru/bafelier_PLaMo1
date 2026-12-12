@@ -63,9 +63,14 @@ def run(img: Image.Image, tr, s: float):
     dt = time.perf_counter() - t
     groups = sorted(norm(b.text) for b in res.blocks if len(b.text.strip()) > 1)
     done = {}
-    for b, x in zip(res.blocks, res.translations):
-        if pipeline._replaceable(b, x) or (pipeline._is_picture(b) and x != b.text):
-            done[norm(b.text)] = [v / s for v in b.box]
+    for b in res.blocks:                     # 描いた所の枠に大部分が入っている文 = 置き換えた文
+        area = max(1, (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]))
+        for sb in res.shown or []:
+            ix = min(b.box[2], sb[2]) - max(b.box[0], sb[0])
+            iy = min(b.box[3], sb[3]) - max(b.box[1], sb[1])
+            if ix > 0 and iy > 0 and ix * iy > 0.3 * area:
+                done[norm(b.text)] = [v / s for v in b.box]
+                break
     shown = [[v / s for v in box] for box in (res.shown or [])]
     return im, res, dt, groups, done, shown
 
@@ -82,7 +87,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("images", nargs="*")
     ap.add_argument("--scales", default="0.75,1,1.6,2")
+    ap.add_argument("--out", default=None, help="結果の画像の置き場（既定: out/scale_test）")
     a = ap.parse_args()
+    global OUT
+    if a.out:
+        OUT = ROOT / a.out
     scales = [float(v) for v in a.scales.split(",")]
     files = a.images or DEFAULT
     OUT.mkdir(parents=True, exist_ok=True)

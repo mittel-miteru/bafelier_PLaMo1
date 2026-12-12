@@ -86,11 +86,18 @@ def _lum(a: np.ndarray) -> np.ndarray:
 
 # ---------------- 測る ----------------
 
-def _slant(m: np.ndarray) -> float:
+SLANT_H = 100.0     # 斜体を測るときは、字の高さがこの px になるように拡大・縮小してから測る（大きさで結果を変えない）
+
+
+def _slant(m: np.ndarray, h: float) -> float:
     """マスクを横にずらして（せん断）、縦線がいちばん揃う量を探す。揃えるのに必要な量 = 斜体の傾き。"""
     # 縦に近い縁（文字の縦線の左右の縁）の傾きの中央値。縁の向きは、なめらかにしたマスクの明るさの勾配で測る。
     # 斜体の縦線の縁は「上へ 1px で右へ s px」傾いていて、その縁の勾配は (1, s) の向きになる（gy / gx = s）
-    f = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2.5)      # 弱いと縁の階段（ジャギー）を拾う
+    k_ = SLANT_H / max(h, 1.0)
+    if abs(k_ - 1) > 0.05:
+        m = cv2.resize(m.astype(np.float32), None, fx=k_, fy=k_, interpolation=cv2.INTER_LINEAR)
+    # 縁の階段（ジャギー）を拾わないようにぼかす。小さな字を拡大すると階段も拡大されるので、その分強く
+    f = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2.5 + 0.5 * max(0.0, k_ - 1))
     gx = cv2.Sobel(f, cv2.CV_32F, 1, 0, ksize=3)
     gy = cv2.Sobel(f, cv2.CV_32F, 0, 1, ksize=3)
     mag = np.hypot(gx, gy)
@@ -255,10 +262,13 @@ def measure(img: np.ndarray, mask: np.ndarray, boxes: list[tuple[int, int, int, 
     core = m & (din >= core_t)
     if core.sum() < 20:
         core = m
-    rim = m & (din <= 1.5)
+    rim = m & (din <= max(1.5, lh * 0.02))          # 外周の帯の幅は字の大きさに合わせる
     outline, outline_w = None, 0.0
     cc, rc = np.median(f[core], axis=0), np.median(f[rim], axis=0)
-    if np.linalg.norm(cc - rc) > 70 and np.mean(np.std(f[rim], axis=0)) < 40:
+    # 外周の大部分が同じ色か。一部の語だけ色を変えた見出し（I WANT YOU の YOU だけ赤い字に黒い縁など）でも、
+    # 多い方の縁取りは写す
+    rim_same = float((np.linalg.norm(f[rim] - rc, axis=1) < 60).mean()) if rim.any() else 0.0
+    if np.linalg.norm(cc - rc) > 70 and (np.mean(np.std(f[rim], axis=0)) < 40 or rim_same >= 0.6):
         # 外周だけ色が違う: 縁取りがマスクの中に入っている。色が塗りに近づく深さを幅とする
         for d in range(1, int(din.max()) + 1):
             band = m & (din > d) & (din <= d + 1)
@@ -400,7 +410,12 @@ def measure(img: np.ndarray, mask: np.ndarray, boxes: list[tuple[int, int, int, 
     if len(prof) >= 3 and prof[0] > 30 and prof[1] > 18:
         r = next((i for i, v in enumerate(prof) if v < prof[0] * 0.2), len(prof))
         # 縁取りと見分ける: 光りはだんだん薄れる（2 px 目以降も残る）
-        if r >= 3:
+        # 光りなら、すぐ外は光りが消えた先の実際の背景より明るい（背景の推定がまわりの暗い絵に引っぱられただけの
+        # ときは、すぐ外も先も同じ明るさ）
+        b_in = sel & (d_ring > 0) & (d_ring <= 2) & ~body
+        b_out = sel & (d_ring > r + 1) & (d_ring <= r + 5) & ~body
+        brighter = b_in.sum() >= 8 and b_out.sum() >= 8 and float(np.median(lum[b_in]) - np.median(lum[b_out])) > 20
+        if r >= 3 and brighter:
             b1 = sel & (d_ring > 0) & (d_ring <= 2) & ~body
             bgl = float(np.median(_lum(bg[b1].astype(np.float32))))
             st.glow = np.median(f[b1], axis=0)
@@ -445,7 +460,7 @@ def measure(img: np.ndarray, mask: np.ndarray, boxes: list[tuple[int, int, int, 
         inside = max(0, min(y + h, row1) - max(y, row0)) / max(1, h)
         keep1[i] = inside >= 0.7 and area >= 10
     line0 = keep1[lab1]
-    st.slant = _slant(line0 if line0.sum() >= 50 else m)
+    st.slant = _slant(line0 if line0.sum() >= 50 else m, height)
     if rot_wh is not None:
         st.angle = float(-((rot[2] + 180) % 360 - 180))      # 字形を戻す向き（傾きを戻した角度の逆）
         st.rot_w, st.rot_h = rot_wh

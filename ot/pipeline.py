@@ -28,14 +28,14 @@ _JA = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
 
 SKIP_PICTURE_TEXT = True     # 写真の上の文字を新しい方法（ot/picture.py）で描けないときは訳さない
 USE_PICTURE = True           # 写真の上の文字を、Hi-SAM＋見た目の測定＋補完（ot/picture.py）で置き換える
-# 写真の上の文字の塗り分け（Hi-SAM）を翻訳と同時に進めるか。GPU が 1 枚で GPU メモリが少ないと、翻訳（llama-server）と
-# 取り合って両方とも遅くなる（GTX 1650 4GB で翻訳 2 秒 → 30 秒）ので、既定は翻訳が終わってから
-PICTURE_DURING_TRANSLATE = False
 
 
 def _is_picture(b) -> bool:
-    # 傾いた行も、向きを合わせて描ける写真の上の文字の方法で描く
+    # Hi-SAM が使えないときに訳さない、写真の上の大きな飾り文字か（傾いた行も）。
+    # Hi-SAM が使えるときは、どの文字も同じ手順で置き換える（大きさ・背景では分けない）
     return any((li.bg_std > 25 and li.size >= 30) or li.line.rot is not None for li in b.lines)
+
+
 
 
 def _picture_ok() -> bool:
@@ -158,10 +158,17 @@ def _replaceable(b, tr) -> bool:
             and render.can_fit(b, tr, b.font_kind))
 
 
+def _wanted(b, tr) -> bool:
+    """置き換えるか: 訳が原文と違い、日本語を含むもの（英語のまま返ってきた・数値だけ等は元の文字を残す）。"""
+    return " ".join(tr.split()) != " ".join(b.text.split()) and bool(_JA.search(tr))
+
+
 def process(img: Image.Image, translator: Translator, on_partial=None, partial_every: float = 0.15) -> Result:
     """on_partial(image, 枠のリスト) を渡すと、訳せたブロックから順に途中の絵と、置き換え済みの枠を渡す。
-    on_partial の中で例外を投げれば処理を打ち切れる（画面が変わったときなど）。"""
-    t = {"ocr": 0.0, "analyze": 0.0}
+    on_partial の中で例外を投げれば処理を打ち切れる（画面が変わったときなど）。
+    どの文字も同じ手順で置き換える（ot/picture.py の Replacer）。文字の大きさや背景で描き方を分けない。"""
+    from . import picture
+    t = {"ocr": 0.0, "analyze": 0.0, "textseg": 0.0, "erase": 0.0, "render": 0.0}
     rgb = img.convert("RGB")
     arr = np.asarray(rgb)
     inc = translator.incremental() if hasattr(translator, "incremental") else None
@@ -169,24 +176,37 @@ def process(img: Image.Image, translator: Translator, on_partial=None, partial_e
     texts: list[str] = []
     translations: list[str] = []
     done: set[int] = set()
+    added: set[int] = set()
     last = time.perf_counter()
+    rep = None
 
     def take(pairs):
         for i, tr in pairs:
             translations[i] = tr if texts[i] else blocks[i].text
             done.add(i)
 
-    pic_ok = _picture_ok()
-    pic_idx: list[int] = []
-    mask_job = None
+    def flush():
+        new = sorted(done - added)
+        added.update(new)
+        s = time.perf_counter()
+        rep.add([(blocks[j], translations[j]) for j in new if texts[j] and _wanted(blocks[j], translations[j])])
+        t["erase"] += time.perf_counter() - s
+
+    def picture_now():
+        s = time.perf_counter()
+        im, boxes = rep.image()
+        drawn = {id(it[0]) for it in rep.items}
+        out = _restore_front(arr, Image.fromarray(im), [it[0] for it in rep.items],
+                             [b for b in blocks if id(b) not in drawn])
+        t["render"] += time.perf_counter() - s
+        return out, boxes
 
     def maybe_partial():
         nonlocal last
         if on_partial and done and len(done) < len(texts) and time.perf_counter() - last >= partial_every:
-            # 写真の上の文字は最後にまとめて描く（途中の絵には出さない）
-            pairs = [(blocks[j], translations[j]) for j in sorted(done) if not (pic_ok and _is_picture(blocks[j]))]
-            if pairs:
-                on_partial(_compose(arr, pairs, others=blocks), shown_boxes(*zip(*pairs)))
+            flush()
+            if rep.items:
+                on_partial(*picture_now())
             last = time.perf_counter()
 
     try:
@@ -203,29 +223,32 @@ def process(img: Image.Image, translator: Translator, on_partial=None, partial_e
             new = analyze.group_blocks([analyze.analyze_line_cached(arr, ln) for ln in lines])
             t["analyze"] += time.perf_counter() - s
             blocks += new
-            # 写真・イラストの上の大きな飾り文字（サムネイルなど）は訳さない。消し跡がきれいに埋まらず、OCR も外れやすいため
             new_texts = ["" if _on_picture(b) or _unsure(b, arr) else fix_words(b.text) for b in new]
             texts += new_texts
             translations += new_texts
 
+        # 文字の形: 訳す文のまわりを Hi-SAM で塗り分けておく（翻訳と同時に GPU を使うと両方遅くなるので、翻訳の前に）
+        rep = picture.Replacer(arr, None)
+        rep.add_lines(blocks)
+        todo = [b for b, tx in zip(blocks, texts) if tx]
+        if USE_PICTURE and todo and picture.available():
+            s = time.perf_counter()
+            try:
+                rep.hisam = picture.text_mask(arr, todo)
+            except Exception as e:
+                print("Hi-SAM の塗り分けに失敗しました（色の違いで取った形を使います）:", type(e).__name__, e)
+            t["textseg"] = time.perf_counter() - s
+
         if hasattr(translator, "screen_context"):
             from .translate import screen_gist
             translator.screen_context = screen_gist([b.text for b in blocks])
-        if inc is not None:
-            inc.add(texts)
-            take(inc.poll())
-
-        pic_idx = [i for i, b in enumerate(blocks) if pic_ok and texts[i] and _is_picture(b)]
-        if pic_idx and PICTURE_DURING_TRANSLATE:
-            from concurrent.futures import ThreadPoolExecutor
-            from . import picture
-            _ex = ThreadPoolExecutor(1)
-            mask_job = _ex.submit(picture.text_mask, arr, [blocks[i] for i in pic_idx])
-            _ex.shutdown(wait=False)
         s = time.perf_counter()
         if inc is None:
             translations = translator.translate(texts, texts)
+            done.update(range(len(texts)))
         else:
+            inc.add(texts)
+            take(inc.poll())
             inc.close()
             for pair in inc.results():
                 take([pair])
@@ -235,28 +258,9 @@ def process(img: Image.Image, translator: Translator, on_partial=None, partial_e
         if inc is not None:
             inc.cancel()
     translations = [tr if src else b.text for b, src, tr in zip(blocks, texts, translations)]
-    pic_set = set(pic_idx)
-    flat = [(b, tr) for i, (b, tr) in enumerate(zip(blocks, translations)) if i not in pic_set]
-    out = _compose(arr, flat, t, others=blocks)
-    shown = shown_boxes(*zip(*flat)) if flat else []
-    if pic_set:
-        from . import picture
-        try:
-            s = time.perf_counter()
-            mask = mask_job.result() if mask_job is not None else picture.text_mask(arr, [blocks[i] for i in sorted(pic_set)])
-            t["textseg"] = time.perf_counter() - s           # 翻訳を待った後に、さらに待った分
-            pairs = [(blocks[i], translations[i]) for i in sorted(pic_set)
-                     if " ".join(translations[i].split()) != " ".join(blocks[i].text.split()) and _JA.search(translations[i])]
-            s = time.perf_counter()
-            img, boxes = picture.apply(np.asarray(out), arr, pairs, mask)
-            t["picture"] = time.perf_counter() - s
-            out = Image.fromarray(img)
-            shown += boxes
-        except Exception as e:
-            # 写真の上の文字で失敗しても、ほかの文字の訳は出す（写真の上の文字は英語のまま）
-            import traceback
-            print("写真の上の文字の置き換えに失敗しました:", type(e).__name__, e)
-            traceback.print_exc()
+    done.update(range(len(texts)))
+    flush()
+    out, shown = picture_now()
 
     dbg = rgb.copy()
     d = ImageDraw.Draw(dbg)

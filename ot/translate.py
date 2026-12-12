@@ -89,6 +89,49 @@ for _w in ("cant", "wont", "its", "lets", "shes", "hell", "well", "were", "id", 
     _CONTRACTIONS.pop(_w, None)
 
 
+_SHORT = set("""you the for and are not but can all our get has his her she him was who why how its new now one out
+see way day man may any too use two did own off old big end few let put run say set try ask yes yet ago war air""".split())
+
+
+def _split_glued(low: str, in_vocab) -> list[str] | None:
+    """空白が抜けてくっついた語を、辞書の語の並びに分ける（IWANTYOU → i want you、BEHOLDASUNRISE → behold a sunrise）。
+    分け方は、語の数が一番少なく、その中で一番短い語が一番長いもの。1 文字の語は a と i だけ、3 文字の語はよく使う語
+    （_SHORT）だけ、ほかは 4 文字以上（名前などの知らない語を、短い語の切れ端に刻まない）。
+    2 語に分けるときは、どちらも 4 文字以上（a・i を除く）。分けられなければ None"""
+    n = len(low)
+    best: list = [None] * (n + 1)          # best[i] = (語の数, -一番短い語の長さ, 分け方) で low[:i] を分けたもの
+    best[0] = (0, 0, [])
+    for i in range(1, n + 1):
+        for j in range(max(0, i - 20), i):
+            if best[j] is None:
+                continue
+            p = low[j:i]
+            if not ((len(p) == 1 and p in ("a", "i")) or (len(p) == 3 and p in _SHORT) or (len(p) >= 4 and in_vocab(p))):
+                continue
+            k, mn, parts = best[j]
+            short = min(-mn if parts else 99, len(p)) if len(p) > 1 else (-mn if parts else 99)
+            cand = (k + 1, -short, parts + [p])
+            if best[i] is None or cand[:2] < best[i][:2]:
+                best[i] = cand
+    if best[n] is None or best[n][0] < 2:
+        return None
+    parts = best[n][2]
+    if len(parts) == 2 and any(len(p) < 4 and p not in ("a", "i") for p in parts):
+        return None
+    return parts
+
+
+def _split_case(w: str, in_vocab) -> str:
+    """大文字の語と小文字の語がくっついたもの: SUBMARINESMight → SUBMARINES Might、NOTconserved → NOT conserved。
+    大文字の続きの最後の字が次の語の頭か、大文字の語の終わりかは、両側とも辞書の語になる方で決める"""
+    k = len(w) - len(w.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+    for i in (k - 1, k):
+        a, b = w[:i], w[i:]
+        if len(a) >= 2 and len(b) >= 2 and in_vocab(a.lower()) and in_vocab(b.lower()):
+            return a + " " + b
+    return w
+
+
 def fix_words(s: str) -> str:
     """OCR やミームによくある英語の崩れを直してから訳す。
     - アポストロフィのない短縮形: HASNT → HASN'T、THERES → THERE'S（大文字・小文字はそのまま）
@@ -115,18 +158,17 @@ def fix_words(s: str) -> str:
         if len(cands) == 1:
             fixed = cands.pop()
             return fixed.upper() if w.isupper() else fixed
-        best = None
-        for i in range(1, len(w)):
-            a, b = low[:i], low[i:]
-            short_ok = (a in ("a", "i") and len(b) >= 3) or (b == "a" and len(a) >= 3)
-            if short_ok or (len(a) >= 4 and len(b) >= 4):
-                if (a in ("a", "i") or _in_vocab(a)) and (b == "a" or _in_vocab(b)):
-                    score = min(len(a), len(b)) if not short_ok else 2
-                    if best is None or score > best[0]:
-                        best = (score, i)
-        return w if best is None else w[:best[1]] + " " + w[best[1]:]
+        parts = _split_glued(low, _in_vocab)
+        if parts is None:
+            return w
+        out, i = [], 0
+        for p_ in parts:
+            out.append(w[i:i + len(p_)])
+            i += len(p_)
+        return " ".join(out)
 
     s = re.sub(r"(?<=[A-Za-z])&(?=[A-Za-z])", " & ", s)       # SERVICE&REPAIR → SERVICE & REPAIR
+    s = re.sub(r"\b[A-Z]{3,}[a-z]{2,}\b", lambda m: _split_case(m.group(0), _in_vocab), s)
     return re.sub(r"[A-Za-z]+", one, s)
 
 

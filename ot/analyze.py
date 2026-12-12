@@ -275,14 +275,14 @@ def group_blocks(infos: list[LineInfo]) -> list[Block]:
             h = max(ly1 - ly0, 1)
             # 写真・イラストの上の大きな文字（サムネイル・ポスター・ミーム）は、行ごとに大きさや色を変えて
             # 強調することが多い。並んで積まれていれば、大きさ・色の違いを広めに許して 1 つの文にする
-            poster = min(inf.size, last.size) >= 24 and inf.bg_std > 20 and last.bg_std > 20
+            poster = inf.bg_std > 20 and last.bg_std > 20
             ratio = max(inf.size, last.size) / max(min(inf.size, last.size), 1)
             if poster:
                 # 大きさの推定は、下に伸びる字（g・y など）があるかで変わる（CLASSIC と galage で 1.5 倍の差に出た）。
                 # 写真の上の大きな文字は、行の枠の高さでも比べて、近い方を使う
                 bh, lh2 = y1 - y0, ly1 - ly0
                 ratio = min(ratio, max(bh, lh2) / max(min(bh, lh2), 1))
-            same_size = ratio < (1.45 if poster else 1.12)
+            same_size = ratio < (1.6 if poster else 1.12)      # ポスターは 2 行目を小さくして積むことが多い（I WANT YOU / FOR U.S. ARMY で 1.45 倍前後）
             # 大きな文字は行間を詰めて組むことが多く、上の行の下端と下の行の上端が少し重なる
             # 傾けて置いた文字（ポスターのシールなど）は行の枠どうしが大きく重なるので、写真の上では 0.6 倍まで許す
             close = (-0.6 * h if poster else 0) <= y0 - ly1 < 0.9 * h
