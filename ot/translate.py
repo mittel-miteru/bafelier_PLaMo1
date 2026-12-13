@@ -91,13 +91,20 @@ for _w in ("cant", "wont", "its", "lets", "shes", "hell", "well", "were", "id", 
 
 _SHORT = set("""you the for and are not but can all our get has his her she him was who why how its new now one out
 see way day man may any too use two did own off old big end few let put run say set try ask yes yet ago war air""".split())
+# 分けるときに使ってよい 2 文字の語（RULEROF → RULER OF、BACKTO → BACK TO）。前置詞・代名詞など、よく使う語だけ
+_TWO = set("of to in on at by is it an as be do go he me my no or so up us we if am".split())
+
+
+def _glue_ok(p: str) -> bool:
+    """分けた切れ端の 1 文字・2 文字・3 文字の語として認めるか（a・i、_TWO、_SHORT）"""
+    return p in ("a", "i") or p in _TWO or p in _SHORT
 
 
 def _split_glued(low: str, in_vocab) -> list[str] | None:
     """空白が抜けてくっついた語を、辞書の語の並びに分ける（IWANTYOU → i want you、BEHOLDASUNRISE → behold a sunrise）。
-    分け方は、語の数が一番少なく、その中で一番短い語が一番長いもの。1 文字の語は a と i だけ、3 文字の語はよく使う語
-    （_SHORT）だけ、ほかは 4 文字以上（名前などの知らない語を、短い語の切れ端に刻まない）。
-    2 語に分けるときは、どちらも 4 文字以上（a・i を除く）。分けられなければ None"""
+    分け方は、語の数が一番少なく、その中で一番短い語が一番長いもの。1 文字の語は a と i だけ、2 文字の語は _TWO だけ（先頭には置かない）、
+    3 文字の語はよく使う語（_SHORT）だけ、ほかは 4 文字以上（名前などの知らない語を、短い語の切れ端に刻まない）。
+    2 語に分けるときは、どちらも 4 文字以上（a・i と _TWO の語は除く: RULEROF → ruler of）。分けられなければ None"""
     n = len(low)
     best: list = [None] * (n + 1)          # best[i] = (語の数, -一番短い語の長さ, 分け方) で low[:i] を分けたもの
     best[0] = (0, 0, [])
@@ -106,7 +113,9 @@ def _split_glued(low: str, in_vocab) -> list[str] | None:
             if best[j] is None:
                 continue
             p = low[j:i]
-            if not ((len(p) == 1 and p in ("a", "i")) or (len(p) == 3 and p in _SHORT) or (len(p) >= 4 and in_vocab(p))):
+            if not ((len(p) <= 3 and _glue_ok(p)) or (len(p) >= 4 and in_vocab(p))):
+                continue
+            if j == 0 and len(p) == 2:     # 2 文字の語で始まる形は合成語や名前が多い（UPVOTES・BYLINE・MYSPACE・HEIAN）
                 continue
             k, mn, parts = best[j]
             short = min(-mn if parts else 99, len(p)) if len(p) > 1 else (-mn if parts else 99)
@@ -116,7 +125,7 @@ def _split_glued(low: str, in_vocab) -> list[str] | None:
     if best[n] is None or best[n][0] < 2:
         return None
     parts = best[n][2]
-    if len(parts) == 2 and any(len(p) < 4 and p not in ("a", "i") for p in parts):
+    if len(parts) == 2 and any(len(p) < 4 and p not in ("a", "i") and p not in _TWO for p in parts):
         return None
     return parts
 
