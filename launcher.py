@@ -21,14 +21,25 @@ if getattr(sys, "frozen", False):
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "--child":
         warnings.simplefilter("ignore")
-        if sys.stdout is None:
-            # 黒い画面を出さない exe では sys.stdout が無い。親が渡したパイプに結果を書く
+        import os
+
+        def _std(n: int):
+            # 黒い画面を出さない exe では sys.stdout・stderr が無い。親が渡したパイプがあればそこに書く。
+            # 親もログ窓のないアプリで何も渡さなかったとき（初回のモデル変換など）は、渡された先が無いので捨てる
             import ctypes
             import msvcrt
-            h = ctypes.windll.kernel32.GetStdHandle(-11)
-            sys.stdout = open(msvcrt.open_osfhandle(h, 0), "w", encoding="utf-8")
+            h = ctypes.windll.kernel32.GetStdHandle(n)
+            try:
+                return open(msvcrt.open_osfhandle(h, 0), "w", encoding="utf-8")
+            except OSError:
+                return open(os.devnull, "w", encoding="utf-8")
+
+        if sys.stdout is None:
+            sys.stdout = _std(-11)
         else:
             sys.stdout.reconfigure(encoding="utf-8")     # 親は結果を UTF-8 で読む（python -X utf8 と同じ）
+        if sys.stderr is None:
+            sys.stderr = _std(-12)
         target = sys.argv[2]
         sys.argv = [target] + sys.argv[3:]
         if target.endswith(".py"):
