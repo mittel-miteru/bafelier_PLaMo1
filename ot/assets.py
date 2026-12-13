@@ -62,10 +62,10 @@ ASSETS = [
           f"{HF}/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/main/inference.onnx", "Apache-2.0", "core", 9880512,
           "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e",
           extra=[(f"{HF}/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/main/inference.yml", "ocr/det_small/inference.yml")]),
-    Asset("文字の認識 PP-OCRv6 small（PaddlePaddle）", "ocr/rec_small/inference.onnx",
-          f"{HF}/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.onnx", "Apache-2.0", "core", 21159378,
-          "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634",
-          extra=[(f"{HF}/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.yml", "ocr/rec_small/inference.yml")]),
+    Asset("文字の認識 PP-OCRv6 medium（PaddlePaddle）", "ocr/rec_medium/inference.onnx",
+          f"{HF}/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.onnx", "Apache-2.0", "core", 76554979,
+          "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba",
+          extra=[(f"{HF}/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.yml", "ocr/rec_medium/inference.yml")]),
     Asset("フォント Noto Sans JP", "fonts/NotoSansJP[wght].ttf", f"{GF}/notosansjp/NotoSansJP%5Bwght%5D.ttf",
           "OFL-1.1", "core", 9589900, "c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f"),
     Asset("フォント Noto Serif JP", "fonts/NotoSerifJP[wght].ttf", f"{GF}/notoserifjp/NotoSerifJP%5Bwght%5D.ttf",
@@ -172,7 +172,7 @@ def _fetch(a: Asset) -> None:
 
 def _after() -> None:
     """取ってきたものから、このアプリ用のファイルを作る（作れる部品が入っているときだけ）。"""
-    rec = RUNTIME / "ocr" / "rec_small"
+    rec = RUNTIME / "ocr" / "rec_medium"
     if (rec / "inference.onnx").exists() and not (rec / "inference_argmax.onnx").exists():
         try:
             subprocess.run(child_cmd("tools/make_argmax_model.py"), check=True)

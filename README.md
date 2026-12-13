@@ -32,9 +32,9 @@ Windows の画面に出ている英語を、**その場で日本語に置き換�
 
 ## exe で使う（Python は要りません）
 
-1. 次のどちらかから `bafelier_PLaMo1-v1.0-win64.zip`（約 2 GB）を落とす
+1. 次のどちらかから `bafelier_PLaMo1-v1.1-win64.zip`（約 2 GB）を落とす
    - GitHub: [Releases](https://github.com/mittel-miteru/bafelier_PLaMo1/releases/latest)
-   - Hugging Face: [bafelier_PLaMo1-v1.0-win64.zip](https://huggingface.co/mittel/bafelier_PLaMo1/resolve/main/exe/bafelier_PLaMo1-v1.0-win64.zip)
+   - Hugging Face: [bafelier_PLaMo1-v1.1-win64.zip](https://huggingface.co/mittel/bafelier_PLaMo1/resolve/main/exe/bafelier_PLaMo1-v1.1-win64.zip)
 2. zip を好きな場所に展開して、`bafelier_PLaMo1\bafelier_PLaMo1.exe` を起動する
 3. 初回は PLaMo のライセンスへの同意の画面が出たあと、モデルなど（約 1.4 GB）を取ってきて、この PC で速く動く装置を測ります（数分。進み具合を小さな窓に出します）
 4. 「準備ができました」と出たら、トレイに「訳」のアイコンが出ています。あとは **Ctrl+Alt+T**
@@ -71,7 +71,7 @@ python -m venv .venv
 |---|---|---|
 | PLaMo 3 Translate 0.8B（GGUF・Q4_K_M） | Hugging Face `pfnet/plamo-3-translate-0.8b-GGUF` | PLaMo コミュニティライセンス |
 | llama.cpp（翻訳サーバー、CPU 版・Vulkan 版） | GitHub `ggml-org/llama.cpp` のリリース | MIT |
-| PP-OCRv6 small（文字の検出・認識） | Hugging Face `PaddlePaddle/PP-OCRv6_small_det_onnx`・`_rec_onnx` | Apache-2.0 |
+| PP-OCRv6 small（文字の検出）・medium（文字の認識） | Hugging Face `PaddlePaddle/PP-OCRv6_small_det_onnx`・`PP-OCRv6_medium_rec_onnx` | Apache-2.0 |
 | Hi-SAM SAM-TS-B（文字の塗り分け）＋ Segment Anything ViT-B | GitHub `ymy-k/Hi-SAM`、Hugging Face `GoGiants1/Hi-SAM`、Meta | Apache-2.0 |
 | LaMa（消し跡の補完、ONNX 版） | Hugging Face `Carve/LaMa-ONNX` | Apache-2.0 |
 | MI-GAN（消し跡の補完） | Hugging Face `andraniksargsyan/migan` | MIT |

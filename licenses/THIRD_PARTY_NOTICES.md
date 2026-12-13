@@ -17,7 +17,7 @@
 | Segment Anything ViT-B（Meta） | Hi-SAM の土台の重み | Apache-2.0 | ○ | `texts/Apache-2.0.txt` | github.com/facebookresearch/segment-anything |
 | LaMa big-lama（Samsung Research） | 消し跡の補完 | Apache-2.0 | ○ | `texts/Apache-2.0.txt` | github.com/advimman/lama・HF Carve/LaMa-ONNX（ONNX 版） |
 | MI-GAN（Picsart AI Research） | 消し跡の補完（CUDA がないとき） | MIT（コードも重みも） | ○ | `texts/MI-GAN_MIT.txt` | github.com/Picsart-AI-Research/MI-GAN・HF andraniksargsyan/migan |
-| PP-OCRv6 small 検出・認識（PaddleOCR） | 文字の読み取り | Apache-2.0 | ○ | `texts/Apache-2.0.txt` | github.com/PaddlePaddle/PaddleOCR |
+| PP-OCRv6 small 検出・medium 認識（PaddleOCR） | 文字の読み取り | Apache-2.0 | ○ | `texts/Apache-2.0.txt` | github.com/PaddlePaddle/PaddleOCR |
 | BudouX（Google） | 日本語の改行位置（文節） | Apache-2.0 | ○ | `texts/Apache-2.0.txt` | github.com/google/budoux |
 | PCT-Net（楽天） | なじませ（試しただけ・使っていない） | コード MPL-2.0／重みは記載なし | ✕ | — | github.com/rakutentech/pct-net-image-harmonization |
 

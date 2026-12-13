@@ -25,11 +25,14 @@ from .ocr import Line, Word
 from .server import RES, ROOT, child_cmd
 
 MODEL_DIR = ROOT / "runtime" / "ocr"
+# 使うモデル。認識は medium（空白の抜け・読み違いが small より大幅に少ない。2026-12-13 に 12 枚で比較:
+# RULEROF → RULER OF、HADPENS → HAPPENS など。CPU で約 2.4 倍遅い）。検出は small（medium は見落としとゴミが増え、遅い）
+DET, REC = "det_small", "rec_medium"
 ROT_MIN = 8.0          # これ以上傾いた行は、傾きを戻して読み直す（度）
 
 
 class PPOCR:
-    def __init__(self, det: str = "det_small", rec: str = "rec_small", threads: int = 4, det_limit: int = 2560,
+    def __init__(self, det: str = DET, rec: str = REC, threads: int = 4, det_limit: int = 2560,
                  gpu: int | None = None):
         """gpu: DirectML の装置番号（None なら CPU）。"""
         self.names, self.threads, self.gpu = (det, rec), threads, gpu
@@ -389,7 +392,7 @@ BENCH_IMAGE = RES / "testdata" / "settings.png"
 
 
 def available() -> bool:
-    return (MODEL_DIR / "det_small" / "inference.onnx").exists() and (MODEL_DIR / "rec_small" / "inference.onnx").exists()
+    return (MODEL_DIR / DET / "inference.onnx").exists() and (MODEL_DIR / REC / "inference.onnx").exists()
 
 
 def _bench_here(gpu: int | None) -> dict:
@@ -422,7 +425,7 @@ def pick_gpu(mode: str = "auto") -> int | None:
     if mode == "cpu" or "DmlExecutionProvider" not in ort.get_available_providers():
         return None
     from .server import list_gpus
-    key = json.dumps([[g[0], g[1]] for g in list_gpus()] + [ort.__version__])
+    key = json.dumps([[g[0], g[1]] for g in list_gpus()] + [ort.__version__, DET, REC])     # モデルを替えたら測り直す
     try:
         saved = json.loads(OCR_DEVICE_CACHE.read_text(encoding="utf-8"))
         if saved.get("key") == key:

@@ -118,7 +118,7 @@ def _warm_ocr(device: str = "auto"):
     if ppocr.available() and not _ocr.USE_WINDOWS_OCR:
         ppocr.shared(device).read(Image.new("RGB", (320, 64), "white"))
         print("OCR の装置:", ppocr.gpu_label())
-        print("OCR: PP-OCRv6 small")
+        print("OCR: PP-OCRv6（検出 small・認識 medium）")
     else:
         print("OCR: Windows OCR")
 

@@ -19,9 +19,9 @@ It also handles decorative text on top of photos and illustrations, such as vide
 
 ## Using the exe (no Python needed)
 
-1. Download `bafelier_PLaMo1-v1.0-win64.zip` (about 2 GB) from either
+1. Download `bafelier_PLaMo1-v1.1-win64.zip` (about 2 GB) from either
    - GitHub: [Releases](https://github.com/mittel-miteru/bafelier_PLaMo1/releases/latest)
-   - Hugging Face: [bafelier_PLaMo1-v1.0-win64.zip](https://huggingface.co/mittel/bafelier_PLaMo1/resolve/main/exe/bafelier_PLaMo1-v1.0-win64.zip)
+   - Hugging Face: [bafelier_PLaMo1-v1.1-win64.zip](https://huggingface.co/mittel/bafelier_PLaMo1/resolve/main/exe/bafelier_PLaMo1-v1.1-win64.zip)
 2. Extract the zip anywhere and start `bafelier_PLaMo1\bafelier_PLaMo1.exe`
 3. On first run, after you agree to the PLaMo license, the app downloads the models (about 1.4 GB) and measures which device runs fastest on your PC (a few minutes; a small window shows the progress)
 4. When it says it is ready (準備ができました), the 「訳」 icon is in the tray. Press **Ctrl+Alt+T**
@@ -58,7 +58,7 @@ To download without starting the app, run `python -m ot.assets`.
 |---|---|---|
 | PLaMo 3 Translate 0.8B (GGUF, Q4_K_M) | Hugging Face `pfnet/plamo-3-translate-0.8b-GGUF` | PLaMo Community License |
 | llama.cpp (translation server, CPU and Vulkan builds) | GitHub releases of `ggml-org/llama.cpp` | MIT |
-| PP-OCRv6 small (text detection and recognition) | Hugging Face `PaddlePaddle/PP-OCRv6_small_det_onnx`, `_rec_onnx` | Apache-2.0 |
+| PP-OCRv6 small (text detection) and medium (text recognition) | Hugging Face `PaddlePaddle/PP-OCRv6_small_det_onnx`, `PP-OCRv6_medium_rec_onnx` | Apache-2.0 |
 | Hi-SAM SAM-TS-B (text segmentation) + Segment Anything ViT-B | GitHub `ymy-k/Hi-SAM`, Hugging Face `GoGiants1/Hi-SAM`, Meta | Apache-2.0 |
 | LaMa (inpainting the erased text, ONNX) | Hugging Face `Carve/LaMa-ONNX` | Apache-2.0 |
 | MI-GAN (inpainting) | Hugging Face `andraniksargsyan/migan` | MIT |
