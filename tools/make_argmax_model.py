@@ -7,7 +7,10 @@ from pathlib import Path
 import onnx
 from onnx import TensorProto, helper
 
-d = Path(__file__).resolve().parent.parent / "runtime" / "ocr" / (sys.argv[1] if len(sys.argv) > 1 else "rec_small")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from ot.server import ROOT  # noqa: E402  exe にまとめたときも runtime/ は exe の隣
+
+d = ROOT / "runtime" / "ocr" / (sys.argv[1] if len(sys.argv) > 1 else "rec_small")
 m = onnx.load(str(d / "inference.onnx"))
 out = m.graph.output[0].name
 assert m.opset_import[0].version < 18, "ReduceMax の書き方が opset 18 から変わる"

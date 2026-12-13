@@ -20,6 +20,18 @@ DEVICE_CACHE = ROOT / "cache" / "device.json"
 GPU_PARALLEL = 8     # 2026-12-12 測定（GTX 1650、47 ブロック）: 4 件同時 1.9 秒 → 8 件 1.3〜1.5 秒。12 件はほぼ同じ
 MODELS = ROOT / "runtime" / "models"
 CREATE_NO_WINDOW = 0x08000000
+# exe にまとめたときに一緒に入れる読み取り専用のもの（testdata の測定用画像・licenses・tools）の置き場所
+RES = Path(getattr(sys, "_MEIPASS", ROOT))
+
+
+def child_cmd(target: str, *args: str) -> list[str]:
+    """別のプロセスで ot のモジュール（ot.ppocr など）か tools/ のスクリプト（tools/xxx.py）を動かすコマンド。
+    exe にまとめたときは python が無いので、exe 自身に --child で頼む（launcher.py）。"""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--child", target, *args]
+    if target.endswith(".py"):
+        return [sys.executable, "-W", "ignore", str(ROOT / target), *args]
+    return [sys.executable, "-W", "ignore", "-m", target, *args]
 
 
 def default_model() -> Path:
@@ -119,6 +131,7 @@ def pick_device(model: Path, threads: int, gpu_only: bool = False) -> str | None
             return _best(saved["seconds"], gpu_only)
     except Exception:
         pass
+    print("翻訳に使う装置（CPU・GPU）の速さを測っています（初回だけ）…", flush=True)
     times = {None: _bench(SERVER.parent, model, ["-t", str(threads)])}
     for name, _, _ in gpus:
         times[name] = _bench(GPU_DIR, model, ["-dev", name, "-ngl", "99"])

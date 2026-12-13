@@ -12,20 +12,34 @@ It also handles decorative text on top of photos and illustrations, such as vide
 
 ## How to use
 
-1. Start the app (see "Installation" below)
+1. Start the app (see "Using the exe" or "Running with Python" below)
 2. Bring the window you want to translate to the front and press **Ctrl+Alt+T**
 3. Press **Ctrl+Alt+T** again to clear it. If you scroll or the text under a translation changes, only that translation disappears
 4. To quit, right-click the tray icon in the taskbar → 「終了」 (Quit). 「このアプリについて」 (About) shows the license information
 
+## Using the exe (no Python needed)
+
+1. Download `bafelier_PLaMo1-v1.0-win64.zip` (about 2 GB) from either
+   - GitHub: [Releases](https://github.com/mittel-miteru/bafelier_PLaMo1/releases/latest)
+   - Hugging Face: [bafelier_PLaMo1-v1.0-win64.zip](https://huggingface.co/mittel/bafelier_PLaMo1/resolve/main/exe/bafelier_PLaMo1-v1.0-win64.zip)
+2. Extract the zip anywhere and start `bafelier_PLaMo1\bafelier_PLaMo1.exe`
+3. On first run, after you agree to the PLaMo license, the app downloads the models (about 1.4 GB) and measures which device runs fastest on your PC (a few minutes; a small window shows the progress)
+4. When it says it is ready (準備ができました), the 「訳」 icon is in the tray. Press **Ctrl+Alt+T**
+
+- Downloaded models and settings go into `runtime\` and `cache\` next to the exe. To remove the app, delete the whole folder
+- The exe is not code-signed, so Windows may show "Windows protected your PC" on first start. Click "More info" → "Run anyway"
+- The exe includes PyTorch for NVIDIA GPUs (CUDA). It also runs on other GPUs and on PCs without a GPU (it automatically uses a slower method)
+- Options (see "Main options") can be added after the target of a shortcut to the exe
+
 ## Requirements
 
 - Windows 10 (version 2004 or later) / 11
-- Python 3.12
+- Python 3.12 (when running with Python)
 - A GPU is optional (translation and text recognition also run on the CPU). However, **a GPU is required to replace text on top of pictures (thumbnails etc.) cleanly**.
   - NVIDIA GPUs with 3 GB or more of dedicated memory run it with CUDA; other GPUs use DirectML. On first run the app measures which way is fastest on your PC and picks it.
   - On PCs without a GPU, add `--no-picture` to leave text on pictures untranslated.
 
-## Installation
+## Running with Python
 
 ```powershell
 python -m venv .venv
@@ -81,4 +95,5 @@ Each user is responsible for the following (see the full license for details):
 
 - Code in this repository: MIT License ([LICENSE](LICENSE)). The MIT license covers only the code in this repository; the models, fonts and programs downloaded on first run are under their own licenses.
 - Licenses of the models, fonts and programs used are in [licenses/THIRD_PARTY_NOTICES.md](licenses/THIRD_PARTY_NOTICES.md) (in Japanese) and `licenses/texts/`; the full PLaMo license is downloaded to `runtime/licenses/` on first run.
+- The exe contains Python and libraries such as PyTorch, PySide6 (LGPL-3.0), OpenCV and ONNX Runtime (including the NVIDIA CUDA runtime files that ship with PyTorch). Their license texts are in `_internal\licenses\python_packages\` in the exe folder.
 - This app is not affiliated with Preferred Networks, Google, Meta, Samsung, Picsart or PaddlePaddle.

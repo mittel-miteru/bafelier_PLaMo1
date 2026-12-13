@@ -25,20 +25,34 @@ Windows の画面に出ている英語を、**その場で日本語に置き換�
 
 ## 使い方
 
-1. 起動する（下の「入れ方」）
+1. 起動する（下の「exe で使う」か「Python で動かす」）
 2. 翻訳したいウィンドウを手前にして **Ctrl+Alt+T**
 3. もう一度 **Ctrl+Alt+T** で消える。スクロールなどで下の文字が変わった訳も、その訳だけ消える
 4. 終了はタスクバーのトレイアイコンを右クリック →「終了」（「このアプリについて」にライセンスの表示があります）
 
+## exe で使う（Python は要りません）
+
+1. 次のどちらかから `bafelier_PLaMo1-v1.0-win64.zip`（約 2 GB）を落とす
+   - GitHub: [Releases](https://github.com/mittel-miteru/bafelier_PLaMo1/releases/latest)
+   - Hugging Face: [bafelier_PLaMo1-v1.0-win64.zip](https://huggingface.co/mittel/bafelier_PLaMo1/resolve/main/exe/bafelier_PLaMo1-v1.0-win64.zip)
+2. zip を好きな場所に展開して、`bafelier_PLaMo1\bafelier_PLaMo1.exe` を起動する
+3. 初回は PLaMo のライセンスへの同意の画面が出たあと、モデルなど（約 1.4 GB）を取ってきて、この PC で速く動く装置を測ります（数分。進み具合を小さな窓に出します）
+4. 「準備ができました」と出たら、トレイに「訳」のアイコンが出ています。あとは **Ctrl+Alt+T**
+
+- 取ってきたモデルや設定は、exe と同じフォルダの `runtime\`・`cache\` に置きます。消すときはフォルダごと消してください
+- 署名していない exe なので、初回に「Windows によって PC が保護されました」と出ることがあります。「詳細情報」→「実行」で起動できます
+- exe には NVIDIA の GPU 用の PyTorch（CUDA）が入っています。NVIDIA 以外の GPU や GPU の無い PC でも動きます（遅い方の動かし方を自動で使います）
+- オプション（下の「主なオプション」）は、exe のショートカットのリンク先の後ろに付けて使えます
+
 ## 動く環境
 
 - Windows 10（2004 以降）／ 11
-- Python 3.12
+- Python 3.12（Python で動かすとき）
 - GPU は無くても動きます（翻訳と文字の読み取りは CPU でも動く）。ただし**写真の上の文字（サムネイルなど）をきれいに置き換えるには GPU が必要**です。
   - NVIDIA の GPU（専用メモリ 3GB 以上）があれば CUDA で、それ以外の GPU は DirectML で動かします。初回に、その PC で一番速い動かし方を測って選びます。
   - GPU が無い PC では `--no-picture` を付けると、写真の上の文字は訳さずに残します。
 
-## 入れ方
+## Python で動かす
 
 ```powershell
 python -m venv .venv
@@ -93,4 +107,5 @@ python -m venv .venv
 
 - このリポジトリのコード: MIT ライセンス（[LICENSE](LICENSE)）。MIT が対象にするのはこのリポジトリのコードだけで、初回に取ってくるモデル・フォント・プログラムには、それぞれのライセンスが適用されます。
 - 使っているモデル・フォント・プログラムのライセンスは [licenses/THIRD_PARTY_NOTICES.md](licenses/THIRD_PARTY_NOTICES.md) と `licenses/texts/` に、PLaMo のライセンス全文は初回に `runtime/licenses/` に取ってきます。
+- exe には Python と、PyTorch・PySide6（LGPL-3.0）・OpenCV・ONNX Runtime などのライブラリ（PyTorch に含まれる NVIDIA CUDA の実行ファイルを含む）が入っています。それぞれのライセンス文は exe のフォルダの `_internal\licenses\python_packages\` にあります。
 - このアプリは Preferred Networks・Google・Meta・Samsung・Picsart・PaddlePaddle とは関係ありません。

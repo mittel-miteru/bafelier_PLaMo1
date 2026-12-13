@@ -23,14 +23,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .server import ROOT
+from .server import RES, ROOT, child_cmd
 
 HISAM = ROOT / "runtime" / "hisam"
 SRC = HISAM / "src"
 ONNX = {32: HISAM / "sam_ts_b_textseg.onnx", 16: HISAM / "sam_ts_b_textseg_fp16.onnx"}
 SIZE = 1024                                   # モデルの入力は 1024 四方で固定
 DEVICE_CACHE = ROOT / "cache" / "textseg_device.json"
-BENCH_IMAGE = ROOT / "testdata" / "rotated.png"     # 速さを測る画像（自作。公開するコードにも入っている）
+BENCH_IMAGE = RES / "testdata" / "rotated.png"     # 速さを測る画像（自作。公開するコードにも入っている）
 AGREE = 0.97                                  # CPU の結果との一致（IoU）がこれ未満の動かし方は使わない
 
 
@@ -293,7 +293,7 @@ def _bench_here(backend: str) -> dict:
 def _bench(backend: str, timeout: float) -> dict | None:
     """別のプロセスで測る（遅すぎる装置・壊れた装置で固まらないように、時間を切る）。"""
     try:
-        r = subprocess.run([sys.executable, "-W", "ignore", "-m", "ot.textseg", "--bench", backend], cwd=ROOT,
+        r = subprocess.run(child_cmd("ot.textseg", "--bench", backend), cwd=ROOT,
                            capture_output=True, text=True, encoding="utf-8", timeout=timeout,
                            creationflags=subprocess.CREATE_NO_WINDOW)
         return json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else None

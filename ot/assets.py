@@ -16,7 +16,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .server import ROOT
+from .server import ROOT, child_cmd
 
 RUNTIME = ROOT / "runtime"
 HF = "https://huggingface.co"
@@ -27,6 +27,7 @@ PLAMO_LICENSE = [(f"{HF}/pfnet/plamo-3-translate-0.8b-GGUF/resolve/main/LICENSE/
                  (f"{HF}/pfnet/plamo-3-translate-0.8b-GGUF/resolve/main/LICENSE/en", "licenses/PLaMo_LICENSE_en.txt")]
 CONSENT = ROOT / "cache" / "plamo_consent.json"
 PLAMO_REGISTER = "https://forms.gle/mTL8tBLrMYXKNZD56"
+PROGRESS = None          # ダウンロードの進み具合を受け取る関数 (名前, 取ったバイト, 全体のバイト)。準備の窓（ot/startup.py）が使う
 
 
 @dataclass
@@ -130,6 +131,8 @@ def _download(url: str, dest: Path, size: int = 0, sha256: str = "", label: str 
                 f.write(chunk)
                 h.update(chunk)
                 got += len(chunk)
+                if PROGRESS is not None:
+                    PROGRESS(label, got, total)
                 if total:
                     pct = got * 100 // total
                     if pct // 10 != last // 10:
@@ -172,7 +175,7 @@ def _after() -> None:
     rec = RUNTIME / "ocr" / "rec_small"
     if (rec / "inference.onnx").exists() and not (rec / "inference_argmax.onnx").exists():
         try:
-            subprocess.run([sys.executable, str(ROOT / "tools" / "make_argmax_model.py")], check=True)
+            subprocess.run(child_cmd("tools/make_argmax_model.py"), check=True)
         except Exception as e:
             print("読み取りの高速版モデルを作れませんでした（なくても動きます）:", e)
     hisam = RUNTIME / "hisam"
@@ -185,7 +188,7 @@ def _after() -> None:
             return
         print("文字の塗り分けの ONNX 版を作ります（初回だけ、数分かかります）")
         try:
-            subprocess.run([sys.executable, str(ROOT / "tools" / "export_hisam_onnx.py")], check=True)
+            subprocess.run(child_cmd("tools/export_hisam_onnx.py"), check=True)
         except Exception as e:
             print("ONNX 版を作れませんでした（CUDA 版があれば動きます）:", e)
 
@@ -247,6 +250,11 @@ def _ask_console(text: str) -> bool:
         return False
 
 
+def needs_setup(groups: set[str]) -> bool:
+    """初回の準備（取得・同意）がまだ要るか。"""
+    return not consented() or bool(missing(groups))
+
+
 def ensure(groups: set[str], ask=None) -> bool:
     """groups の部品で足りないものを取ってくる。足りていれば何もしない。取り終えたら True。
     翻訳モデル（PLaMo）を使う前に、PLaMo コミュニティライセンスへの同意を ask(ライセンス文) で聞く（初回だけ。
@@ -261,7 +269,8 @@ def ensure(groups: set[str], ask=None) -> bool:
     if todo:
         total = sum(a.size for a in todo)
         print("初回の準備: 次のものを、それぞれの公開元から取ってきます"
-              + (f"（合計 約 {total / 2**30:.1f} GB）" if total else ""))
+              + ((f"（合計 約 {total / 2**30:.1f} GB）" if total >= 2**30 else f"（合計 約 {total / 2**20:.0f} MB）")
+                 if total else ""))
         for a in todo:
             print(f"  ・{a.name}　{a.license}" + (f"　{a.size / 2**20:.0f} MB" if a.size else ""))
         print("  ライセンスは licenses/THIRD_PARTY_NOTICES.md を見てください。翻訳は PLaMo を使っています（Built with PLaMo）。")

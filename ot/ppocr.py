@@ -22,7 +22,7 @@ import yaml
 from PIL import Image
 
 from .ocr import Line, Word
-from .server import ROOT
+from .server import RES, ROOT, child_cmd
 
 MODEL_DIR = ROOT / "runtime" / "ocr"
 ROT_MIN = 8.0          # これ以上傾いた行は、傾きを戻して読み直す（度）
@@ -112,6 +112,8 @@ class PPOCR:
             d = area * 1.4 / (2 * (bw + bh))
             box = (max(0, int((x0 - d) * sx)), max(0, int((y0 - d) * sy)),
                    min(w, int(math.ceil((x0 + bw + d) * sx))), min(h, int(math.ceil((y0 + bh + d) * sy))))
+            if box[2] - box[0] < 2 or box[3] - box[1] < 2:
+                continue                                     # 画面の端で幅か高さがなくなった枠（読めない）
             boxes.append(box)
             if rot is not None:
                 self.rot[box] = rot
@@ -122,13 +124,19 @@ class PPOCR:
     def recognize_boxes(self, bgr: np.ndarray, boxes, batch: int | None = None) -> list[tuple[str, float, list]]:
         batch = batch or self.rec_batch
         crops = []
+        out: list = [None] * len(boxes)
         for x0, y0, x1, y1 in boxes:
             c = bgr[y0:y1, x0:x1]
             ch, cw = c.shape[:2]
+            if ch == 0 or cw == 0:
+                crops.append(None)                           # 中身のない枠は読まない（空の結果）
+                continue
             nw = max(8, int(math.ceil(48 * cw / max(1, ch))))
             crops.append((cv2.resize(c, (nw, 48)), cw / nw))
-        out: list = [None] * len(crops)
-        order = sorted(range(len(crops)), key=lambda i: crops[i][0].shape[1])
+        for i, c in enumerate(crops):
+            if c is None:
+                out[i] = ("", 0.0, [])
+        order = sorted((i for i in range(len(crops)) if crops[i] is not None), key=lambda i: crops[i][0].shape[1])
         for k in range(0, len(order), batch):
             idx = order[k:k + batch]
             W = max(crops[i][0].shape[1] for i in idx)
@@ -377,7 +385,7 @@ def make_line(rgb: np.ndarray, box, chars) -> Line | None:
 
 _shared: PPOCR | None = None
 OCR_DEVICE_CACHE = ROOT / "cache" / "ocr_device.json"
-BENCH_IMAGE = ROOT / "testdata" / "settings.png"
+BENCH_IMAGE = RES / "testdata" / "settings.png"
 
 
 def available() -> bool:
@@ -400,7 +408,7 @@ def _bench_here(gpu: int | None) -> dict:
 def _bench_gpu(gpu: int) -> dict | None:
     """別のプロセスで測る（遅すぎる GPU で固まらないように、時間を切る）。"""
     try:
-        r = subprocess.run([sys.executable, "-W", "ignore", "-m", "ot.ppocr", "--bench", str(gpu)], cwd=ROOT,
+        r = subprocess.run(child_cmd("ot.ppocr", "--bench", str(gpu)), cwd=ROOT,
                            capture_output=True, text=True, encoding="utf-8", timeout=40,
                            creationflags=subprocess.CREATE_NO_WINDOW)
         return json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else None

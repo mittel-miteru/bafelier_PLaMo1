@@ -28,12 +28,13 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     files = []
     for f in sorted((ROOT / "ot").iterdir()):
-        if f.is_file() and f.suffix in (".py", ".npz", ".txt") and f.name not in EXCLUDE_OT:
+        if f.is_file() and f.suffix in (".py", ".npz", ".txt", ".png", ".ico") and f.name not in EXCLUDE_OT:
             files.append(f)
     files += [f for f in sorted((ROOT / "tools").glob("*.py"))]
     files += [ROOT / "testdata" / n for n in PUBLIC_TESTDATA if (ROOT / "testdata" / n).exists()]
     files += [f for f in sorted((ROOT / "licenses").rglob("*")) if f.is_file()]
-    files += [ROOT / n for n in ("README.md", "README_en.md", "LICENSE", "requirements.txt", ".gitignore")]
+    files += [ROOT / n for n in ("README.md", "README_en.md", "LICENSE", "requirements.txt", ".gitignore", "launcher.py",
+                              "bafelier_PLaMo1.spec")]
     for f in files:
         dst = out / f.relative_to(ROOT)
         dst.parent.mkdir(parents=True, exist_ok=True)

@@ -26,6 +26,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from .pipeline import process
 from .memory import TranslationMemory
+from .server import RES
 from .server import ROOT as APP_ROOT
 from .server import LlamaServer
 from .translate import LocalLLMTranslator, StubTranslator, make_translator
@@ -37,7 +38,7 @@ WDA_EXCLUDEFROMCAPTURE = 0x11
 GWL_EXSTYLE = -20
 WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = 0x80000, 0x20, 0x80, 0x08000000
 HOTKEY_ID, MOD_CONTROL, MOD_ALT, VK_T, WM_HOTKEY = 1, 0x2, 0x1, 0x54, 0x0312
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = RES          # 一緒に配る読み取り専用のもの（licenses・testdata）の場所
 
 
 class Overlay(QWidget):
@@ -246,37 +247,77 @@ def main():
         _ocr.USE_WINDOWS_OCR = True
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("icon.png"))))
     app.setQuitOnLastWindowClosed(False)
 
-    # 初回だけ: モデル・翻訳サーバー・フォントを、それぞれの公開元から取ってくる（ot/assets.py）
-    from . import assets
+    # 初回だけ: モデル・翻訳サーバー・フォントを、それぞれの公開元から取ってくる（ot/assets.py）。
+    # 同意の画面はここ（画面のスレッド）で出し、取得と装置の測定は ot/startup.py が別のスレッドで回す。
+    # 初回（取得や測定が要るとき）だけ、進み具合の小さな窓を出す
+    from . import assets, startup
     groups = {"core", "gpu"} | (set() if a.no_picture else {"picture"})
-    if not assets.ensure(groups, ask=consent_dialog):
-        print("必要なファイルがそろいませんでした。ネットにつながっているか確かめて、もう一度起動してください", file=sys.stderr)
-        return
+    done_mark = APP_ROOT / "cache" / "setup_done.json"       # 初回の準備（取得・装置の測定）を最後まで済ませた印
+    first = assets.needs_setup(groups) or not done_mark.exists()
+    if not assets.consented():
+        try:
+            text = assets.plamo_license()
+        except Exception as e:
+            startup.show_error("PLaMo コミュニティライセンスの文を取ってこられませんでした。"
+                               f"ネットにつながっているか確かめて、もう一度起動してください。\n\n{e}")
+            return
+        if not consent_dialog(text):
+            print("PLaMo コミュニティライセンスに同意しなかったので、翻訳モデルを使いません")
+            return
+        assets.record_consent(text)
 
-    server = None
-    if a.stub:
-        tr = StubTranslator(ROOT / "testdata" / "stub_ja.json")
-    elif a.url:
-        tr = LocalLLMTranslator(a.url)
-    else:
-        server = LlamaServer(a.model, threads=a.threads or None, low_memory=True if a.low_memory else None, device=a.device).start()
-        print("翻訳モデル:", ("PLaMo 3 Translate 0.8B / " if server.kind == "plamo" else "") + server.model.name, "/",
-              server.device_label)
-        if server.kind == "plamo":
-            print("Built with PLaMo（PLaMo コミュニティライセンス）")
-        ocr_device = a.device
-        if a.device == "auto" and not a.no_picture:
-            from . import picture
-            if picture.available() and picture.gpu_tight():
-                ocr_device = "cpu"        # GPU メモリが少ないので、GPU は写真の上の文字と翻訳に使う
-        _warm_ocr(ocr_device)
-        memory = None if a.no_memory else TranslationMemory(APP_ROOT / "cache" / "translations.sqlite", server.model.stem,
-                                                             int(a.memory_gb * (1 << 30)))
-        if memory is not None:
-            print(f"訳の記憶: {memory.count()} 件")
-        tr = make_translator(server.url, server.kind, memory=memory, parallel=server.parallel)
+    def prepare():
+        try:
+            ok = assets.ensure(groups)
+        except Exception as e:
+            raise startup.SetupError("必要なファイルを取ってこられませんでした。ネットにつながっているか確かめて、"
+                                     f"もう一度起動してください（途中まで取ったものは残ります）。\n\n{e}") from e
+        if not ok:
+            raise startup.SetupError("必要なファイルがそろいませんでした。ネットにつながっているか確かめて、"
+                                     "もう一度起動してください。")
+        server = None
+        if a.stub:
+            return None, StubTranslator(ROOT / "testdata" / "stub_ja.json")
+        if a.url:
+            return None, LocalLLMTranslator(a.url)
+        try:
+            server = LlamaServer(a.model, threads=a.threads or None, low_memory=True if a.low_memory else None,
+                                 device=a.device).start()
+            print("翻訳モデル:", ("PLaMo 3 Translate 0.8B / " if server.kind == "plamo" else "") + server.model.name, "/",
+                  server.device_label)
+            if server.kind == "plamo":
+                print("Built with PLaMo（PLaMo コミュニティライセンス）")
+            ocr_device = a.device
+            if a.device == "auto" and not a.no_picture:
+                from . import picture
+                if picture.available() and picture.gpu_tight():
+                    ocr_device = "cpu"        # GPU メモリが少ないので、GPU は写真の上の文字と翻訳に使う
+            _warm_ocr(ocr_device)
+            memory = None if a.no_memory else TranslationMemory(APP_ROOT / "cache" / "translations.sqlite",
+                                                                 server.model.stem, int(a.memory_gb * (1 << 30)))
+            if memory is not None:
+                print(f"訳の記憶: {memory.count()} 件")
+            if first and not a.no_picture:
+                from . import picture
+                print("文字の塗り分けの装置を確かめています…")
+                picture.warm()                # 初回は装置の測定（数分）があるので、窓を出している間に済ませる
+            tr = make_translator(server.url, server.kind, memory=memory, parallel=server.parallel)
+            if first:
+                done_mark.parent.mkdir(parents=True, exist_ok=True)
+                done_mark.write_text(time.strftime('{"done": "%Y-%m-%d %H:%M:%S"}'), encoding="utf-8")
+            return server, tr
+        except Exception:
+            if server:
+                server.stop()
+            raise
+
+    try:
+        server, tr = startup.run(prepare, show=first)
+    except Exception:
+        return
     try:
         with mss.mss() as sct:
             monitors = [dict(m) for m in sct.monitors[1:]]
@@ -284,9 +325,10 @@ def main():
         overlays = [Overlay(s.geometry(), exclude=not (a.selftest or a.capturable)) for s in screens]
         worker = Worker(tr, monitors, verbose=a.verbose, dump_dir=a.dump)
         if not a.no_picture:
-            # 写真の上の文字用のモデル（Hi-SAM・LaMa）を裏で読んでおく。最初の 1 回だけ速さの測定に 1〜2 分かかる
+            # 写真の上の文字用のモデル（Hi-SAM・LaMa）を裏で読んでおく（初回は準備の窓の間に済ませてある）
             from . import picture
-            threading.Thread(target=picture.warm, daemon=True).start()
+            if not first:
+                threading.Thread(target=picture.warm, daemon=True).start()
         else:
             from . import pipeline as _pl
             _pl.USE_PICTURE = False
@@ -294,7 +336,7 @@ def main():
         if a.selftest:
             return selftest(app, overlays[0], worker, a.selftest, [int(v) for v in a.region.split(",")])
 
-        tray = QSystemTrayIcon(QIcon(QPixmap(16, 16)))
+        tray = QSystemTrayIcon(QIcon(str(Path(__file__).with_name("icon.png"))))
         menu = QMenu()
         about_act = QAction("このアプリについて（Built with PLaMo）")
         about_act.triggered.connect(lambda: show_about(server))
